@@ -1,0 +1,1477 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>题库管理与组卷系统</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" rel="stylesheet">
+    <style>
+        :root {
+            --sidebar-width: 230px;
+            --primary: #4f46e5;
+            --primary-light: #eef2ff;
+        }
+        body { font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; background: #f5f6fa; }
+
+        /* 侧边栏 */
+        .sidebar {
+            position: fixed; top: 0; left: 0; bottom: 0; width: var(--sidebar-width);
+            background: linear-gradient(180deg, #1e1b4b 0%, #312e81 100%);
+            color: #fff; z-index: 1000; display: flex; flex-direction: column;
+        }
+        .sidebar .logo {
+            padding: 24px 20px; font-size: 1.2rem; font-weight: 700;
+            border-bottom: 1px solid rgba(255,255,255,.1);
+            display: flex; align-items: center; gap: 10px;
+        }
+        .sidebar .logo i { font-size: 1.6rem; color: #a5b4fc; }
+        .sidebar .nav { flex: 1; padding: 12px 0; }
+        .sidebar .nav-item { padding: 0 12px; }
+        .sidebar .nav-link {
+            color: rgba(255,255,255,.7); border-radius: 10px; padding: 12px 16px;
+            display: flex; align-items: center; gap: 10px; transition: all .2s;
+            cursor: pointer; font-size: .95rem; margin-bottom: 2px;
+        }
+        .sidebar .nav-link:hover, .sidebar .nav-link.active {
+            color: #fff; background: rgba(255,255,255,.12);
+        }
+        .sidebar .nav-link i { font-size: 1.2rem; width: 22px; text-align: center; }
+        .sidebar .stats { padding: 16px 20px; border-top: 1px solid rgba(255,255,255,.1); font-size: .8rem; color: rgba(255,255,255,.5); }
+
+        /* 主内容 */
+        .main { margin-left: var(--sidebar-width); padding: 28px 32px; min-height: 100vh; }
+        .page { display: none; }
+        .page.active { display: block; animation: fadeIn .3s; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+
+        /* 卡片 */
+        .card { border: none; border-radius: 14px; box-shadow: 0 1px 3px rgba(0,0,0,.06), 0 1px 2px rgba(0,0,0,.04); }
+        .card-header { background: #fff; border-bottom: 1px solid #f0f0f0; border-radius: 14px 14px 0 0 !important; padding: 16px 20px; font-weight: 600; }
+        .stat-card { border-radius: 14px; padding: 20px 24px; color: #fff; }
+        .stat-card .number { font-size: 2rem; font-weight: 700; }
+        .stat-card .label { font-size: .85rem; opacity: .85; margin-top: 4px; }
+
+        /* 题目卡片 */
+        .question-card {
+            background: #fff; border-radius: 10px; padding: 16px 20px; margin-bottom: 10px;
+            border: 1px solid #e5e7eb; transition: all .2s; cursor: pointer; position: relative;
+        }
+        .question-card:hover { border-color: var(--primary); box-shadow: 0 2px 12px rgba(79,70,229,.1); }
+        .question-card.selected { border-color: var(--primary); background: var(--primary-light); }
+        .question-card .q-badge {
+            display: inline-block; padding: 2px 10px; border-radius: 20px; font-size: .75rem;
+            font-weight: 600; margin-right: 8px;
+        }
+        .badge-single { background: #dbeafe; color: #1d4ed8; }
+        .badge-multi { background: #fef3c7; color: #92400e; }
+        .badge-tf { background: #d1fae5; color: #065f46; }
+        .badge-short { background: #fce7f3; color: #9d174d; }
+
+        /* 拖拽上传区 */
+        .upload-zone {
+            border: 2px dashed #c7c9d1; border-radius: 14px; padding: 48px;
+            text-align: center; cursor: pointer; transition: all .3s; background: #fafbfc;
+        }
+        .upload-zone:hover, .upload-zone.drag-over {
+            border-color: var(--primary); background: var(--primary-light);
+        }
+        .upload-zone i { font-size: 3rem; color: #9ca3af; margin-bottom: 12px; }
+
+        /* 答题区 */
+        .exam-option {
+            display: block; padding: 12px 16px; margin: 6px 0; border: 2px solid #e5e7eb;
+            border-radius: 10px; cursor: pointer; transition: all .15s; font-size: .95rem;
+        }
+        .exam-option:hover { border-color: var(--primary); background: #fafafe; }
+        .exam-option input { display: none; }
+        .exam-option.chosen { border-color: var(--primary); background: var(--primary-light); color: #312e81; font-weight: 500; }
+
+        /* Toast */
+        .toast-container { position: fixed; top: 20px; right: 20px; z-index: 9999; }
+
+        /* Empty state */
+        .empty-state { text-align: center; padding: 60px 20px; color: #9ca3af; }
+        .empty-state i { font-size: 4rem; display: block; margin-bottom: 16px; }
+
+        @media (max-width: 768px) {
+            .sidebar { width: 60px; }
+            .sidebar .logo span, .sidebar .nav-link span, .sidebar .stats { display: none; }
+            .sidebar .logo { justify-content: center; }
+            .sidebar .nav-link { justify-content: center; }
+            .main { margin-left: 60px; padding: 16px; }
+        }
+    </style>
+</head>
+<body>
+
+<!-- 侧边栏 -->
+<nav class="sidebar">
+    <div class="logo">
+        <i class="bi bi-journal-check"></i>
+        <span>题库管理系统</span>
+    </div>
+    <ul class="nav flex-column">
+        <li class="nav-item"><a class="nav-link active" data-page="dashboard"><i class="bi bi-speedometer2"></i> <span>概览</span></a></li>
+        <li class="nav-item"><a class="nav-link" data-page="bank"><i class="bi bi-archive"></i> <span>题库管理</span></a></li>
+        <li class="nav-item"><a class="nav-link" data-page="exam-builder"><i class="bi bi-pencil-square"></i> <span>组卷中心</span></a></li>
+        <li class="nav-item"><a class="nav-link" data-page="take-exam"><i class="bi bi-play-circle"></i> <span>在线考试</span></a></li>
+        <li class="nav-item"><a class="nav-link" data-page="records"><i class="bi bi-bar-chart"></i> <span>成绩记录</span></a></li>
+    </ul>
+    <div class="stats" id="sidebar-stats">加载中...</div>
+</nav>
+
+<!-- 主内容区 -->
+<div class="main">
+
+    <!-- ========== 概览页 ========== -->
+    <div class="page active" id="page-dashboard">
+        <h4 class="mb-4 fw-bold">📊 系统概览</h4>
+        <div class="row g-3 mb-4" id="stats-row">
+            <div class="col-md-3"><div class="stat-card" style="background:linear-gradient(135deg,#667eea,#764ba2);"><div class="number" id="stat-q">0</div><div class="label">题库总数</div></div></div>
+            <div class="col-md-3"><div class="stat-card" style="background:linear-gradient(135deg,#f093fb,#f5576c);"><div class="number" id="stat-exam">0</div><div class="label">试卷数量</div></div></div>
+            <div class="col-md-3"><div class="stat-card" style="background:linear-gradient(135deg,#4facfe,#00f2fe);"><div class="number" id="stat-rec">0</div><div class="label">考试次数</div></div></div>
+            <div class="col-md-3"><div class="stat-card" style="background:linear-gradient(135deg,#43e97b,#38f9d7);"><div class="number" id="stat-avg">0</div><div class="label">平均分</div></div></div>
+        </div>
+        <div class="card"><div class="card-header">题型分布</div><div class="card-body" id="qtype-chart"></div></div>
+    </div>
+
+    <!-- ========== 题库管理 ========== -->
+    <div class="page" id="page-bank">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+            <h4 class="fw-bold mb-0">📚 题库管理</h4>
+            <div class="d-flex gap-2">
+                <button class="btn btn-outline-info btn-sm" onclick="showImportGuide()">
+                    <i class="bi bi-question-circle"></i> 导入说明
+                </button>
+                <button class="btn btn-outline-danger btn-sm" onclick="batchDelete()" id="btn-batch-del" style="display:none;">
+                    <i class="bi bi-trash"></i> 批量删除 (<span id="batch-del-count">0</span>)
+                </button>
+                <button class="btn btn-outline-secondary btn-sm" onclick="toggleSelectAll()" id="btn-select-all" style="display:none;">
+                    全选
+                </button>
+                <button class="btn btn-primary" onclick="showImportModal()">
+                    <i class="bi bi-upload"></i> 导入题目
+                </button>
+            </div>
+        </div>
+        <!-- 搜索栏 -->
+        <div class="card mb-3"><div class="card-body py-2">
+            <div class="row g-2 align-items-center">
+                <div class="col-auto">
+                    <select class="form-select form-select-sm" id="filter-qtype" onchange="loadQuestions()">
+                        <option value="">全部题型</option>
+                        <option value="single_choice">单选题</option>
+                        <option value="multi_choice">多选题</option>
+                        <option value="true_false">判断题</option>
+                        <option value="short_answer">问答题</option>
+                    </select>
+                </div>
+                <div class="col">
+                    <input type="text" class="form-control form-control-sm" id="filter-keyword"
+                           placeholder="搜索题目内容或标签..." oninput="loadQuestions()">
+                </div>
+                <div class="col-auto text-muted" id="question-count"></div>
+            </div>
+        </div></div>
+        <!-- 题目列表 -->
+        <div id="question-list"></div>
+        <nav><ul class="pagination pagination-sm justify-content-center" id="question-pagination"></ul></nav>
+    </div>
+
+    <!-- ========== 组卷中心 ========== -->
+    <div class="page" id="page-exam-builder">
+        <h4 class="fw-bold mb-3">✏️ 组卷中心</h4>
+        <div class="row">
+            <div class="col-lg-8">
+                <div class="card mb-3"><div class="card-header d-flex justify-content-between align-items-center">
+                    <span>从题库选题</span>
+                    <div class="d-flex gap-2 align-items-center">
+                        <button class="btn btn-outline-secondary btn-sm" onclick="toggleBuilderSelectAll()" id="btn-builder-select-all">
+                            全选
+                        </button>
+                        <span class="text-muted small" id="selected-count">已选: 0 题</span>
+                    </div>
+                </div><div class="card-body" style="max-height:60vh;overflow-y:auto;" id="builder-question-list">
+                    <div class="text-center text-muted py-4">加载中...</div>
+                </div></div>
+            </div>
+            <div class="col-lg-4">
+                <div class="card"><div class="card-header">试卷信息</div><div class="card-body">
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold">试卷名称</label>
+                        <input type="text" class="form-control" id="exam-name" placeholder="例如：期中测试卷">
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold">生成方式</label>
+                        <div class="form-check">
+                            <input class="form-check-input" type="radio" name="exam-mode" id="mode-manual" value="manual" checked onchange="toggleExamMode()">
+                            <label class="form-check-label" for="mode-manual">手动选题</label>
+                        </div>
+                        <div class="form-check">
+                            <input class="form-check-input" type="radio" name="exam-mode" id="mode-random" value="random" onchange="toggleExamMode()">
+                            <label class="form-check-label" for="mode-random">随机生成</label>
+                        </div>
+                    </div>
+                    <div class="mb-3" id="random-options" style="display:none;">
+                        <label class="form-label fw-semibold">题目数量</label>
+                        <input type="number" class="form-control" id="random-count" min="1" max="500" value="10" placeholder="请输入要生成的题目数量">
+                        <div class="form-text text-muted small mt-1">将从题库中随机抽取指定数量的题目</div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold">已选题目预览</label>
+                        <div id="selected-preview" class="border rounded p-2" style="max-height:300px;overflow-y:auto;font-size:.85rem;">
+                            <span class="text-muted">尚未选择题目</span>
+                        </div>
+                    </div>
+                    <button class="btn btn-primary w-100" onclick="createExam()">
+                        <i class="bi bi-check-lg"></i> 生成试卷
+                    </button>
+                </div></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========== 在线考试 ========== -->
+    <div class="page" id="page-take-exam">
+        <div id="exam-selector">
+            <h4 class="fw-bold mb-3">▶️ 选择试卷开始考试</h4>
+            <div class="row" id="exam-cards"></div>
+            <div class="empty-state" id="no-exam-hint" style="display:none;">
+                <i class="bi bi-inbox"></i><p>还没有试卷，请先去"组卷中心"创建试卷</p>
+            </div>
+        </div>
+        <div id="exam-paper" style="display:none;">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h4 class="fw-bold mb-0" id="paper-title"></h4>
+                <div>
+                    <span class="badge bg-info me-2" id="paper-progress"></span>
+                    <button class="btn btn-danger btn-sm" onclick="submitExam()">
+                        <i class="bi bi-check-circle"></i> 交卷
+                    </button>
+                </div>
+            </div>
+            <div id="paper-questions"></div>
+        </div>
+        <!-- 成绩显示 -->
+        <div id="exam-result" style="display:none;"></div>
+    </div>
+
+    <!-- ========== 成绩记录 ========== -->
+    <div class="page" id="page-records">
+        <h4 class="fw-bold mb-3">📈 成绩记录</h4>
+        <div class="card"><div class="card-body p-0">
+            <table class="table table-hover mb-0">
+                <thead class="table-light"><tr><th>试卷</th><th>得分</th><th>正确/总数</th><th>正确率</th><th>时间</th><th>操作</th></tr></thead>
+                <tbody id="records-table"></tbody>
+            </table>
+        </div></div>
+    </div>
+
+</div>
+
+<!-- 成绩详情弹窗 -->
+<div class="modal fade" id="recordDetailModal" tabindex="-1">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">📋 答题详情</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body" id="record-detail-content">
+                <!-- 详情内容将在这里动态生成 -->
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">关闭</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 导入说明弹窗 -->
+<div class="modal fade" id="importGuideModal" tabindex="-1">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header"><h5 class="modal-title">📖 题目导入操作指南</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+            <div class="modal-body">
+                <div class="alert alert-info">
+                    <strong>💡 提示：</strong>本系统支持自动识别题目格式，但为了确保最佳识别效果，建议按照以下规范准备题目文件。
+                </div>
+                
+                <h6 class="fw-bold mt-3">📋 支持的格式</h6>
+                <ul>
+                    <li><strong>TXT 文本文件</strong>（推荐）- 最稳定，兼容性最好</li>
+                    <li><strong>CSV 表格文件</strong> - 适合结构化数据</li>
+                    <li><strong>JSON 格式</strong> - 适合程序生成</li>
+                    <li><strong>Markdown (.md)</strong> - 适合技术文档</li>
+                    <li><strong>Word (.docx)</strong> - 需要安装 python-docx</li>
+                    <li><strong>Excel (.xlsx/.xls)</strong> - 需要安装 openpyxl</li>
+                </ul>
+
+                <h6 class="fw-bold mt-4">✨ 推荐的 TXT 格式规范</h6>
+                <div class="bg-light p-3 rounded mb-3" style="font-family: monospace; font-size: 0.9rem;">
+                    <div><strong>1. 题号格式：</strong>数字 + 英文点号 + 空格（如 "1. " "2. "）</div>
+                    <div><strong>2. 题型标注：</strong>在题干后用【】标注，如【单选题】【多选题】【判断题】【简答题】</div>
+                    <div><strong>3. 选项格式：</strong>大写字母 + 英文点号 + 空格（如 "A. 选项内容"）</div>
+                    <div><strong>4. 答案行：</strong>单独一行写 "答案：X"（可选，可后续手动补充）</div>
+                </div>
+
+                <h6 class="fw-bold mt-4">📝 完整示例</h6>
+                <div class="bg-light p-3 rounded mb-3" style="font-family: monospace; font-size: 0.85rem; white-space: pre-wrap;">
+1. 软件工程方法学的3个要素是（  ）【单选题】
+A. 方法、技术和过程
+B. 方法、工具和过程
+C. 方法、工具和人员
+D. 过程、模型和方法
+答案：B
+
+2. 以下哪些属于软件过程模型？（多选）【多选题】
+A. 瀑布模型
+B. 增量模型
+C. 螺旋模型
+D. 极限编程
+答案：A,B,C
+
+3. 软件危机的主要原因是软件产品的特点及开发方法。【判断题】
+A. 对
+B. 错
+答案：对
+
+4. 请简述软件工程的基本原理。【简答题】
+答案：用分号分隔的关键词；模块化；抽象；信息隐藏
+                </div>
+
+                <h6 class="fw-bold mt-4">🤖 使用 AI 辅助格式化（推荐！）</h6>
+                <div class="card border-primary mb-3">
+                    <div class="card-body">
+                        <p class="mb-2"><strong>如果你有原始的 Word/PDF 文档，可以使用 AI 帮你快速转换格式：</strong></p>
+                        <ol class="mb-2">
+                            <li>点击下方的"复制提示词"按钮</li>
+                            <li>发送给 ChatGPT / Claude / 通义千问等 AI 助手</li>
+                            <li>同时粘贴你的原始文档内容</li>
+                            <li>将 AI 返回的结果保存为 .txt 文件（UTF-8 编码）</li>
+                            <li>在本系统中导入该文件即可</li>
+                        </ol>
+                        <button class="btn btn-outline-primary btn-sm mb-2" onclick="copyPromptToClipboard()">
+                            <i class="bi bi-clipboard"></i> 复制 AI 提示词
+                        </button>
+                        <div class="alert alert-warning mb-0">
+                            <strong>⚠️ 注意：</strong>如果一次转换题目太多（超过50道），建议分章节发送，避免 AI 输出不完整。
+                        </div>
+                    </div>
+                </div>
+
+                <h6 class="fw-bold mt-4">🎯 智能识别能力</h6>
+                <p>即使不完全符合上述格式，系统也能智能识别：</p>
+                <ul>
+                    <li>✅ 自动检测选择题（有 A/B/C/D 选项）</li>
+                    <li>✅ 自动检测判断题（含"对/错""正确/错误"等关键词）</li>
+                    <li>✅ 自动检测问答题（以问号结尾或包含"简述""请"等词）</li>
+                    <li>✅ 支持多种题号格式：1. / 1) / 1、/ (1) / （1）</li>
+                    <li>✅ 支持从题干中提取答案：如 "(对)" "(✓)" "(A)"</li>
+                </ul>
+
+                <h6 class="fw-bold mt-4">⚙️ 导入后操作</h6>
+                <ol>
+                    <li>上传文件后，系统会显示识别到的题目预览</li>
+                    <li>检查题目是否正确识别，特别是答案部分</li>
+                    <li>点击"确认导入"将题目保存到题库</li>
+                    <li>进入题库管理页面，可以编辑题目、补充答案、添加标签</li>
+                </ol>
+
+                <div class="alert alert-success mt-3 mb-0">
+                    <strong>💪 小贴士：</strong>导入后记得在题库管理中补充答案，这样才能用于组卷和自动批改哦！
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">关闭</button>
+                <button type="button" class="btn btn-primary" onclick="showImportModal(); bootstrap.Modal.getInstance(document.getElementById('importGuideModal')).hide();">
+                    <i class="bi bi-upload"></i> 开始导入
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 导入弹窗 -->
+<div class="modal fade" id="importModal" tabindex="-1">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header"><h5 class="modal-title">导入题目</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+            <div class="modal-body">
+                <div class="upload-zone mb-3" id="upload-zone" onclick="document.getElementById('file-input').click()">
+                    <i class="bi bi-cloud-upload"></i>
+                    <p class="mb-1 fw-semibold">点击上传或拖拽文件到此处</p>
+                    <p class="text-muted small mb-0">支持 TXT / CSV / JSON / Markdown / DOCX / XLSX</p>
+                    <input type="file" id="file-input" accept=".txt,.csv,.json,.md,.docx,.xlsx,.xls" hidden onchange="handleFileSelect(event)">
+                </div>
+                <div id="parse-result"></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                <button type="button" class="btn btn-primary" id="btn-confirm-import" onclick="confirmImport()" disabled>
+                    确认导入 (<span id="import-count">0</span> 题)
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 题目编辑弹窗 -->
+<div class="modal fade" id="editModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header"><h5 class="modal-title">编辑题目</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+            <div class="modal-body">
+                <input type="hidden" id="edit-id">
+                <div class="mb-2"><label class="form-label small">题型</label><select class="form-select form-select-sm" id="edit-qtype"><option value="single_choice">单选题</option><option value="multi_choice">多选题</option><option value="true_false">判断题</option><option value="short_answer">问答题</option></select></div>
+                <div class="mb-2"><label class="form-label small">题干</label><textarea class="form-control form-control-sm" id="edit-content" rows="3"></textarea></div>
+                <div class="mb-2" id="edit-options-group"><label class="form-label small">选项（每行一个，如 A. 选项内容）</label><textarea class="form-control form-control-sm" id="edit-options" rows="4" placeholder="A. 选项A&#10;B. 选项B&#10;C. 选项C&#10;D. 选项D"></textarea></div>
+                <div class="mb-2"><label class="form-label small">答案</label><input type="text" class="form-control form-control-sm" id="edit-answer" placeholder="单选填字母如 A；多选如 A,C；判断填 对/错"></div>
+                <div class="mb-2"><label class="form-label small">解析</label><input type="text" class="form-control form-control-sm" id="edit-explanation"></div>
+                <div class="mb-2"><label class="form-label small">标签</label><input type="text" class="form-control form-control-sm" id="edit-tags" placeholder="用逗号分隔"></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-danger me-auto" onclick="deleteFromEdit()"><i class="bi bi-trash"></i> 删除此题</button>
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                <button type="button" class="btn btn-primary" onclick="saveQuestion()">保存</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Toast -->
+<div class="toast-container" id="toast-container"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+// ─── 全局状态 ────────────────────────────────────────────
+let pendingQuestions = [];        // 待确认导入的题目
+let builderQuestions = [];       // 组卷时加载的所有题目
+let builderSelected = new Set(); // 组卷时选中的题目ID
+let currentExamId = null;        // 当前正在作答的试卷ID
+let currentExamQuestions = [];   // 当前试卷的题目
+
+// ─── localStorage 工具函数 ───────────────────────────────
+function saveExamProgress() {
+    // 保存当前考试进度到 localStorage
+    if (currentExamId && currentExamQuestions.length > 0) {
+        const progress = {
+            examId: currentExamId,
+            questions: currentExamQuestions,
+            timestamp: Date.now()
+        };
+        localStorage.setItem('currentExamProgress', JSON.stringify(progress));
+    }
+}
+
+function loadExamProgress() {
+    // 从 localStorage 恢复考试进度
+    const saved = localStorage.getItem('currentExamProgress');
+    if (saved) {
+        try {
+            const progress = JSON.parse(saved);
+            // 检查是否是最近的进度（24小时内）
+            if (Date.now() - progress.timestamp < 24 * 60 * 60 * 1000) {
+                return progress;
+            }
+        } catch (e) {
+            console.error('恢复进度失败:', e);
+        }
+    }
+    return null;
+}
+
+function clearExamProgress() {
+    // 清除保存的考试进度
+    localStorage.removeItem('currentExamProgress');
+}
+
+function saveUserAnswers(examId, answers) {
+    // 保存用户答案到 localStorage
+    const key = `exam_answers_${examId}`;
+    localStorage.setItem(key, JSON.stringify(answers));
+}
+
+function loadUserAnswers(examId) {
+    // 从 localStorage 恢复用户答案
+    const key = `exam_answers_${examId}`;
+    const saved = localStorage.getItem(key);
+    if (saved) {
+        try {
+            return JSON.parse(saved);
+        } catch (e) {
+            console.error('恢复答案失败:', e);
+        }
+    }
+    return {};
+}
+
+function clearUserAnswers(examId) {
+    // 清除用户答案
+    const key = `exam_answers_${examId}`;
+    localStorage.removeItem(key);
+}
+
+// ─── 页面导航 ────────────────────────────────────────────
+document.querySelectorAll('.sidebar .nav-link').forEach(link => {
+    link.addEventListener('click', () => {
+        // 如果当前正在考试，保存进度
+        if (currentExamId && currentExamQuestions.length > 0) {
+            saveExamProgress();
+            autoSaveAnswers();
+        }
+        
+        document.querySelectorAll('.sidebar .nav-link').forEach(l => l.classList.remove('active'));
+        link.classList.add('active');
+        document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+        document.getElementById('page-' + link.dataset.page).classList.add('active');
+        if (link.dataset.page === 'dashboard') loadStats();
+        if (link.dataset.page === 'bank') loadQuestions();
+        if (link.dataset.page === 'exam-builder') loadBuilderQuestions();
+        if (link.dataset.page === 'take-exam') loadExamList();
+        if (link.dataset.page === 'records') loadRecords();
+    });
+});
+
+// ─── Toast ────────────────────────────────────────────────
+function toast(msg, type='success') {
+    const icons = {success:'✅', error:'❌', info:'ℹ️', warning:'⚠️'};
+    const bg = {success:'bg-success', error:'bg-danger', info:'bg-info', warning:'bg-warning text-dark'};
+    const html = `<div class="toast align-items-center text-white ${bg[type]} border-0 mb-2" role="alert">
+        <div class="d-flex"><div class="toast-body">${icons[type]} ${msg}</div>
+        <button class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast"></button></div></div>`;
+    const container = document.getElementById('toast-container');
+    container.insertAdjacentHTML('beforeend', html);
+    const el = container.lastElementChild;
+    const bsToast = new bootstrap.Toast(el, {delay: 3000});
+    bsToast.show();
+    el.addEventListener('hidden.bs.toast', () => el.remove());
+}
+
+// ─── API 封装 ─────────────────────────────────────────────
+async function api(url, opts={}) {
+    try {
+        const res = await fetch(url, opts);
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+        return data;
+    } catch(e) { toast(e.message, 'error'); throw e; }
+}
+
+// ─── 概览 ─────────────────────────────────────────────────
+async function loadStats() {
+    const s = await api('/api/stats');
+    document.getElementById('stat-q').textContent = s.total_questions;
+    document.getElementById('stat-exam').textContent = s.total_exams;
+    document.getElementById('stat-rec').textContent = s.total_records;
+    document.getElementById('stat-avg').textContent = s.avg_score;
+    document.getElementById('sidebar-stats').innerHTML = `题库: ${s.total_questions} 题 | 试卷: ${s.total_exams} 份`;
+    // 题型分布
+    const labels = {single_choice:'单选题', multi_choice:'多选题', true_false:'判断题', short_answer:'问答题'};
+    let html = '<div class="d-flex flex-wrap gap-3">';
+    for (const [k,v] of Object.entries(s.qtype_counts || {})) {
+        html += `<div class="text-center"><div class="fw-bold fs-5">${v}</div><div class="text-muted small">${labels[k]||k}</div></div>`;
+    }
+    html += '</div>';
+    document.getElementById('qtype-chart').innerHTML = html || '<span class="text-muted">暂无数据</span>';
+}
+
+// ─── 题库管理 ─────────────────────────────────────────────
+let currentPage = 1;
+async function loadQuestions(page=1) {
+    currentPage = page;
+    const qtype = document.getElementById('filter-qtype').value;
+    const keyword = document.getElementById('filter-keyword').value;
+    const params = new URLSearchParams({page, per_page: 30, qtype, keyword});
+    const data = await api(`/api/questions?${params}`);
+
+    document.getElementById('question-count').textContent = `共 ${data.total} 题`;
+
+    if (data.questions.length === 0) {
+        document.getElementById('question-list').innerHTML = `<div class="empty-state"><i class="bi bi-inbox"></i><p>暂无题目，请点击"导入题目"按钮</p></div>`;
+        document.getElementById('question-pagination').innerHTML = '';
+        return;
+    }
+
+    const labels = {single_choice:'单选', multi_choice:'多选', true_false:'判断', short_answer:'问答'};
+    const badgeCls = {single_choice:'badge-single', multi_choice:'badge-multi', true_false:'badge-tf', short_answer:'badge-short'};
+
+    let html = '';
+    data.questions.forEach(q => {
+        const opts = Array.isArray(q.options) ? q.options : [];
+        const optionsHtml = opts.length > 0
+            ? `<div class="mt-1 small text-muted">${opts.map((o,i) => `${String.fromCharCode(65+i)}. ${o}`).join(' &nbsp;|&nbsp; ')}</div>`
+            : '';
+        const answerHtml = q.qtype === 'short_answer'
+            ? `<span class="text-success small ms-2">答案: ${q.answer || '未设置'}</span>`
+            : `<span class="text-success small ms-2">答案: ${q.answer || '未设置'}</span>`;
+        html += `<div class="question-card" id="qcard-${q.id}">
+            <div class="d-flex align-items-start gap-2">
+                <input type="checkbox" class="form-check-input mt-1 q-checkbox" id="cb-${q.id}" onclick="event.stopPropagation(); toggleQuestionSelect(${q.id})" style="flex-shrink:0;">
+                <div class="flex-grow-1" onclick="editQuestion(${q.id})" style="cursor:pointer; min-width:0;">
+                    <div>
+                        <span class="q-badge ${badgeCls[q.qtype]}">${labels[q.qtype]}</span>
+                        <span class="fw-medium">${escapeHtml(q.content)}</span>
+                        ${answerHtml}
+                        <span class="text-muted small float-end">ID:${q.id}</span>
+                    </div>
+                    ${optionsHtml}
+                    ${q.tags ? `<div class="mt-1"><span class="badge bg-light text-dark">${escapeHtml(q.tags)}</span></div>` : ''}
+                </div>
+                <button class="btn btn-sm text-danger p-0" onclick="event.stopPropagation(); deleteQuestion(${q.id})" title="删除" style="flex-shrink:0; line-height:1;">
+                    <i class="bi bi-x-circle"></i>
+                </button>
+            </div>
+        </div>`;
+    });
+    document.getElementById('question-list').innerHTML = html;
+
+    // 分页
+    let pagHtml = '';
+    for (let i = 1; i <= data.total_pages; i++) {
+        pagHtml += `<li class="page-item ${i===page?'active':''}"><a class="page-link" href="#" onclick="loadQuestions(${i});return false">${i}</a></li>`;
+    }
+    document.getElementById('question-pagination').innerHTML = pagHtml;
+}
+
+function escapeHtml(s) { const d=document.createElement('div'); d.textContent=s; return d.innerHTML; }
+
+async function editQuestion(id) {
+    const q = await api(`/api/questions/${id}`);
+    document.getElementById('edit-id').value = q.id;
+    document.getElementById('edit-qtype').value = q.qtype;
+    document.getElementById('edit-content').value = q.content;
+    const opts = Array.isArray(q.options) ? q.options : [];
+    document.getElementById('edit-options').value = opts.map((o,i) => `${String.fromCharCode(65+i)}. ${o}`).join('\n');
+    document.getElementById('edit-answer').value = q.answer;
+    document.getElementById('edit-explanation').value = q.explanation || '';
+    document.getElementById('edit-tags').value = q.tags || '';
+    toggleOptionsGroup();
+    document.getElementById('edit-qtype').onchange = toggleOptionsGroup;
+    new bootstrap.Modal(document.getElementById('editModal')).show();
+}
+
+function toggleOptionsGroup() {
+    const t = document.getElementById('edit-qtype').value;
+    document.getElementById('edit-options-group').style.display = t === 'short_answer' ? 'none' : 'block';
+}
+
+async function saveQuestion() {
+    const id = document.getElementById('edit-id').value;
+    const optsRaw = document.getElementById('edit-options').value.trim();
+    let options = [];
+    if (optsRaw) {
+        options = optsRaw.split('\n').map(l => l.replace(/^[A-Z][\.\)、]\s*/, '').trim()).filter(Boolean);
+    }
+    const data = {
+        qtype: document.getElementById('edit-qtype').value,
+        content: document.getElementById('edit-content').value.trim(),
+        options: options,
+        answer: document.getElementById('edit-answer').value.trim(),
+        explanation: document.getElementById('edit-explanation').value.trim(),
+        tags: document.getElementById('edit-tags').value.trim(),
+    };
+    if (!data.content) return toast('题干不能为空', 'warning');
+    await api(`/api/questions/${id}`, {
+        method: 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(data)
+    });
+    bootstrap.Modal.getInstance(document.getElementById('editModal')).hide();
+    toast('题目已更新');
+    loadQuestions(currentPage);
+}
+
+// ─── 题目选择与删除 ────────────────────────────────────────
+let selectedIds = new Set();
+
+function toggleQuestionSelect(qid) {
+    if (selectedIds.has(qid)) {
+        selectedIds.delete(qid);
+    } else {
+        selectedIds.add(qid);
+    }
+    updateBatchUI();
+}
+
+function toggleSelectAll() {
+    // 获取当前页所有题目 ID
+    const checkboxes = document.querySelectorAll('#question-list .q-checkbox');
+    if (selectedIds.size === checkboxes.length) {
+        // 取消全选
+        checkboxes.forEach(cb => { cb.checked = false; selectedIds.delete(parseInt(cb.id.replace('cb-',''))); });
+    } else {
+        // 全选当前页
+        checkboxes.forEach(cb => { cb.checked = true; selectedIds.add(parseInt(cb.id.replace('cb-',''))); });
+    }
+    updateBatchUI();
+}
+
+function updateBatchUI() {
+    const count = selectedIds.size;
+    document.getElementById('batch-del-count').textContent = count;
+    document.getElementById('btn-batch-del').style.display = count > 0 ? '' : 'none';
+    document.getElementById('btn-select-all').style.display = count > 0 ? '' : 'none';
+    // 同步复选框状态（翻页后恢复）
+    const checkboxes = document.querySelectorAll('#question-list .q-checkbox');
+    document.getElementById('btn-select-all').textContent = (count > 0 && count === checkboxes.length) ? '取消全选' : '全选';
+    document.querySelectorAll('#question-list .q-checkbox').forEach(cb => {
+        const qid = parseInt(cb.id.replace('cb-',''));
+        cb.checked = selectedIds.has(qid);
+    });
+}
+
+async function deleteQuestion(qid) {
+    if (!confirm(`确定要删除题目 #${qid} 吗？此操作不可恢复。`)) return;
+    await api(`/api/questions/${qid}`, { method: 'DELETE' });
+    selectedIds.delete(qid);
+    updateBatchUI();
+    toast(`题目 #${qid} 已删除`);
+    loadQuestions(currentPage);
+    loadStats();
+}
+
+async function deleteFromEdit() {
+    const id = document.getElementById('edit-id').value;
+    if (!id) return;
+    if (!confirm(`确定要删除题目 #${id} 吗？此操作不可恢复。`)) return;
+    await api(`/api/questions/${id}`, { method: 'DELETE' });
+    selectedIds.delete(parseInt(id));
+    updateBatchUI();
+    bootstrap.Modal.getInstance(document.getElementById('editModal')).hide();
+    toast(`题目 #${id} 已删除`);
+    loadQuestions(currentPage);
+    loadStats();
+}
+
+async function batchDelete() {
+    if (selectedIds.size === 0) return toast('请先勾选要删除的题目', 'warning');
+    if (!confirm(`确定要批量删除 ${selectedIds.size} 道题目吗？此操作不可恢复。`)) return;
+    const ids = Array.from(selectedIds);
+    await api('/api/questions/batch-delete', {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({ids})
+    });
+    toast(`已删除 ${ids.length} 道题目`);
+    selectedIds.clear();
+    updateBatchUI();
+    loadQuestions(currentPage);
+    loadStats();
+}
+
+// ─── 文件导入 ─────────────────────────────────────────────
+function showImportGuide() {
+    new bootstrap.Modal(document.getElementById('importGuideModal')).show();
+}
+
+function copyPromptToClipboard() {
+    const prompt = `请将以下文档中的题目，转换为规范化的纯文本题目格式。严格按照以下规则处理：
+
+## 转换规则
+
+### 1. 忽略章节标题
+文档中的 "一、选择题" "二、判断题" "三、简答题" "习题" "第X章" 等标题行，不要当作题目，直接跳过。
+
+### 2. 题号统一格式
+所有题号统一为：数字 + 英文点号 + 空格，例如 "1. " "2. " "3. "。
+无论原格式是 (1)、（1）、1)、1、 还是 ①，都统一为 "1. "。
+
+### 3. 题型自动标注（重要！）
+在题干后换行，用【】标注题型，方便自动识别：
+- 有 A/B/C/D 选项的 → 标注【单选题】
+- 有选项且包含"多选""不定项"字样、或题干暗示多选的 → 标注【多选题】  
+- 判断对错/正误的 → 标注【判断题】，选项统一为"对"和"错"
+- 需要文字回答的 → 标注【简答题】
+
+### 4. 选项格式
+- 每个选项单独一行，格式：大写字母 + 英文点号 + 空格 + 内容。例如 "A. 软件危机"
+- 判断题自动生成两个选项行："A. 对" 和 "B. 错"
+
+### 5. 答案处理
+- 选择题答案用选项字母表示，例如单选 "B"，多选 "A,B,D"
+- 判断题答案写 "对" 或 "错"
+- 简答题答案如有则附上，用分号；分隔关键词
+- 如果原文没有明确答案，答案留空（不要猜测）
+
+### 6. 真题题干和选项要保留完整
+- 题干中如有"（  ）"占位符，保留
+- 选项原文中的括号、符号等都保留
+- 不要改写原题文字
+
+### 7. 输出格式模板
+
+每道题之间用空行分隔，完整示例如下：
+
+---
+
+1. 软件工程方法学的3个要素是（  ）【单选题】
+A. 方法、技术和过程
+B. 方法、工具和过程
+C. 方法、工具和人员
+D. 过程、模型和方法
+答案：
+
+2. 以下哪些属于软件过程模型？（多选）【多选题】
+A. 瀑布模型
+B. 增量模型
+C. 螺旋模型
+D. 极限编程
+答案：A,B,C
+
+3. 软件危机的主要原因是软件产品的特点及开发方法。【判断题】
+A. 对
+B. 错
+答案：错
+
+4. 请简述软件工程的基本原理。【简答题】
+答案：
+
+---
+
+请将转换后的题目直接输出，不要输出额外解释。每道题之间用空行分隔。`;
+    
+    navigator.clipboard.writeText(prompt).then(() => {
+        toast('AI 提示词已复制到剪贴板！', 'success');
+    }).catch(err => {
+        console.error('复制失败:', err);
+        toast('复制失败，请手动复制', 'error');
+    });
+}
+
+function showImportModal() {
+    pendingQuestions = [];
+    document.getElementById('parse-result').innerHTML = '';
+    document.getElementById('btn-confirm-import').disabled = true;
+    document.getElementById('import-count').textContent = '0';
+    document.getElementById('file-input').value = '';
+    new bootstrap.Modal(document.getElementById('importModal')).show();
+}
+
+async function handleFileSelect(e) {
+    const file = e.target.files[0];
+    if (!file) return;
+    const formData = new FormData();
+    formData.append('file', file);
+
+    const resultDiv = document.getElementById('parse-result');
+    resultDiv.innerHTML = '<div class="text-center py-3"><div class="spinner-border spinner-border-sm text-primary"></div> 正在解析...</div>';
+
+    try {
+        const res = await fetch('/api/import', {method:'POST', body: formData});
+        const data = await res.json();
+        if (!res.ok) { resultDiv.innerHTML = `<div class="alert alert-danger">${data.error}</div>`; return; }
+        if (data.total_found === 0) {
+            resultDiv.innerHTML = `<div class="alert alert-warning">${data.message || '未能识别出题目'}</div>`;
+            return;
+        }
+        pendingQuestions = data.questions;
+        document.getElementById('btn-confirm-import').disabled = false;
+        document.getElementById('import-count').textContent = data.total_found;
+
+        const labels = {single_choice:'单选', multi_choice:'多选', true_false:'判断', short_answer:'问答'};
+        const badgeCls = {single_choice:'badge-single', multi_choice:'badge-multi', true_false:'badge-tf', short_answer:'badge-short'};
+        let html = `<div class="alert alert-success"><strong>识别到 ${data.total_found} 道题目</strong>（文件: ${escapeHtml(data.filename)}）</div>`;
+        data.questions.forEach((q,i) => {
+            const opts = (typeof q.options === 'string' ? JSON.parse(q.options||'[]') : q.options) || [];
+            const optsHtml = opts.length ? `<div class="small text-muted">${opts.map((o,j)=>`${String.fromCharCode(65+j)}. ${o}`).join(' | ')}</div>` : '';
+            html += `<div class="question-card mb-1"><span class="q-badge ${badgeCls[q.qtype]}">${labels[q.qtype]}</span> ${escapeHtml(q.content)} ${optsHtml} ${q.answer ? `<span class="text-success small">答案: ${q.answer}</span>` : '<span class="text-warning small">⚠ 需补充答案</span>'}</div>`;
+        });
+        resultDiv.innerHTML = html;
+    } catch(e) {
+        resultDiv.innerHTML = `<div class="alert alert-danger">解析失败: ${e.message}</div>`;
+    }
+}
+
+async function confirmImport() {
+    if (!pendingQuestions.length) return;
+    const data = await api('/api/import/confirm', {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({questions: pendingQuestions})
+    });
+    toast(`成功导入 ${data.imported} 道题目`);
+    bootstrap.Modal.getInstance(document.getElementById('importModal')).hide();
+    loadQuestions();
+    loadStats();
+}
+
+// 拖拽上传
+const uploadZone = document.getElementById('upload-zone');
+if (uploadZone) {
+    ['dragenter','dragover'].forEach(e => {
+        uploadZone.addEventListener(e, ev => { ev.preventDefault(); uploadZone.classList.add('drag-over'); });
+    });
+    ['dragleave','drop'].forEach(e => {
+        uploadZone.addEventListener(e, ev => { ev.preventDefault(); uploadZone.classList.remove('drag-over'); });
+    });
+    uploadZone.addEventListener('drop', e => {
+        const file = e.dataTransfer.files[0];
+        if (file) {
+            const dt = new DataTransfer();
+            dt.items.add(file);
+            document.getElementById('file-input').files = dt.files;
+            handleFileSelect({target:{files:dt.files}});
+        }
+    });
+}
+
+// ─── 组卷中心 ─────────────────────────────────────────────
+async function loadBuilderQuestions() {
+    builderSelected.clear();
+    updateSelectedPreview();
+    const data = await api('/api/questions?per_page=500');
+    builderQuestions = data.questions;
+    if (builderQuestions.length === 0) {
+        document.getElementById('builder-question-list').innerHTML = '<div class="empty-state"><i class="bi bi-inbox"></i><p>题库为空，请先导入题目</p></div>';
+        return;
+    }
+    const labels = {single_choice:'单选', multi_choice:'多选', true_false:'判断', short_answer:'问答'};
+    const badgeCls = {single_choice:'badge-single', multi_choice:'badge-multi', true_false:'badge-tf', short_answer:'badge-short'};
+    let html = '';
+    builderQuestions.forEach(q => {
+        const sel = builderSelected.has(q.id);
+        html += `<div class="question-card ${sel?'selected':''}" onclick="toggleBuilderSelect(${q.id}, this)">
+            <span class="q-badge ${badgeCls[q.qtype]}">${labels[q.qtype]}</span>
+            <span class="fw-medium">${escapeHtml(q.content)}</span>
+            <span class="text-muted small ms-2">ID:${q.id}</span>
+            ${sel ? '<i class="bi bi-check-circle-fill text-primary float-end"></i>' : '<i class="bi bi-circle float-end text-muted"></i>'}
+        </div>`;
+    });
+    document.getElementById('builder-question-list').innerHTML = html;
+    updateBuilderSelectAllButton();
+}
+
+function toggleBuilderSelect(qid, el) {
+    if (builderSelected.has(qid)) {
+        builderSelected.delete(qid);
+        el.classList.remove('selected');
+        el.querySelector('i').className = 'bi bi-circle float-end text-muted';
+    } else {
+        builderSelected.add(qid);
+        el.classList.add('selected');
+        el.querySelector('i').className = 'bi bi-check-circle-fill text-primary float-end';
+    }
+    document.getElementById('selected-count').textContent = `已选: ${builderSelected.size} 题`;
+    updateSelectedPreview();
+    updateBuilderSelectAllButton();
+}
+
+function toggleBuilderSelectAll() {
+    // 获取当前显示的所有题目卡片
+    const cards = document.querySelectorAll('#builder-question-list .question-card');
+    if (cards.length === 0) return;
+    
+    // 判断是否已经全选
+    const isAllSelected = builderSelected.size === cards.length;
+    
+    if (isAllSelected) {
+        // 取消全选
+        builderSelected.clear();
+        cards.forEach(card => {
+            card.classList.remove('selected');
+            const icon = card.querySelector('i');
+            if (icon) icon.className = 'bi bi-circle float-end text-muted';
+        });
+    } else {
+        // 全选
+        cards.forEach(card => {
+            const qid = parseInt(card.getAttribute('onclick').match(/toggleBuilderSelect\((\d+)/)[1]);
+            builderSelected.add(qid);
+            card.classList.add('selected');
+            const icon = card.querySelector('i');
+            if (icon) icon.className = 'bi bi-check-circle-fill text-primary float-end';
+        });
+    }
+    
+    document.getElementById('selected-count').textContent = `已选: ${builderSelected.size} 题`;
+    updateSelectedPreview();
+    updateBuilderSelectAllButton();
+}
+
+function updateBuilderSelectAllButton() {
+    const cards = document.querySelectorAll('#builder-question-list .question-card');
+    const totalCards = cards.length;
+    const selectedCount = builderSelected.size;
+    const btn = document.getElementById('btn-builder-select-all');
+    
+    if (totalCards === 0) {
+        btn.style.display = 'none';
+        return;
+    }
+    
+    btn.style.display = '';
+    btn.textContent = (selectedCount > 0 && selectedCount === totalCards) ? '取消全选' : '全选';
+}
+
+function updateSelectedPreview() {
+    const div = document.getElementById('selected-preview');
+    if (builderSelected.size === 0) { div.innerHTML = '<span class="text-muted">尚未选择题目</span>'; return; }
+    let html = '<ol class="mb-0 ps-3">';
+    builderSelected.forEach(id => {
+        const q = builderQuestions.find(x => x.id === id);
+        if (q) html += `<li class="small">${escapeHtml(q.content).substring(0,40)}...</li>`;
+    });
+    html += '</ol>';
+    div.innerHTML = html;
+}
+
+function toggleExamMode() {
+    const mode = document.querySelector('input[name="exam-mode"]:checked').value;
+    const randomOptions = document.getElementById('random-options');
+    const questionList = document.getElementById('builder-question-list');
+    const selectAllBtn = document.getElementById('btn-builder-select-all');
+    
+    if (mode === 'random') {
+        randomOptions.style.display = 'block';
+        questionList.style.display = 'none';
+        selectAllBtn.style.display = 'none';
+        builderSelected.clear();
+        updateSelectedPreview();
+        document.getElementById('selected-count').textContent = '已选: 0 题';
+    } else {
+        randomOptions.style.display = 'none';
+        questionList.style.display = 'block';
+        selectAllBtn.style.display = '';
+        updateBuilderSelectAllButton();
+    }
+}
+
+async function createExam() {
+    const name = document.getElementById('exam-name').value.trim();
+    if (!name) return toast('请输入试卷名称', 'warning');
+    
+    const mode = document.querySelector('input[name="exam-mode"]:checked').value;
+    let questionIds = [];
+    
+    if (mode === 'random') {
+        // 随机生成模式
+        const count = parseInt(document.getElementById('random-count').value);
+        if (!count || count <= 0) return toast('请输入有效的题目数量', 'warning');
+        
+        // 获取所有题目
+        const allData = await api('/api/questions?per_page=1000');
+        const allQuestions = allData.questions;
+        
+        if (allQuestions.length === 0) return toast('题库为空，无法生成试卷', 'error');
+        if (count > allQuestions.length) {
+            toast(`题库只有 ${allQuestions.length} 道题，将使用全部题目`, 'warning');
+            questionIds = allQuestions.map(q => q.id);
+        } else {
+            // 随机抽取指定数量的题目
+            const shuffled = [...allQuestions].sort(() => Math.random() - 0.5);
+            questionIds = shuffled.slice(0, count).map(q => q.id);
+        }
+    } else {
+        // 手动选题模式
+        if (builderSelected.size === 0) return toast('请至少选择一道题目', 'warning');
+        questionIds = Array.from(builderSelected);
+    }
+    
+    await api('/api/exams', {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({name, question_ids: questionIds})
+    });
+    toast('试卷创建成功！');
+    document.getElementById('exam-name').value = '';
+    builderSelected.clear();
+    updateSelectedPreview();
+    document.getElementById('selected-count').textContent = '已选: 0 题';
+    loadBuilderQuestions();
+    loadStats();
+}
+
+// ─── 在线考试 ─────────────────────────────────────────────
+async function loadExamList() {
+    document.getElementById('exam-selector').style.display = 'block';
+    document.getElementById('exam-paper').style.display = 'none';
+    document.getElementById('exam-result').style.display = 'none';
+    const exams = await api('/api/exams');
+    if (exams.length === 0) {
+        document.getElementById('exam-cards').innerHTML = '';
+        document.getElementById('no-exam-hint').style.display = 'block';
+        return;
+    }
+    document.getElementById('no-exam-hint').style.display = 'none';
+    let html = '';
+    exams.forEach(e => {
+        html += `<div class="col-md-4 mb-3"><div class="card h-100" style="cursor:pointer" onclick="startExam(${e.id}, '${escapeHtml(e.name)}')">
+            <div class="card-body text-center py-4">
+                <i class="bi bi-file-text fs-1 text-primary mb-2"></i>
+                <h6>${escapeHtml(e.name)}</h6>
+                <p class="text-muted mb-0 small">${e.question_count} 道题 | ${e.created_at}</p>
+            </div></div></div>`;
+    });
+    document.getElementById('exam-cards').innerHTML = html;
+}
+
+async function startExam(eid, name) {
+    try {
+        const data = await api(`/api/exams/${eid}/questions`);
+        currentExamId = eid;
+        currentExamQuestions = data.questions;
+
+        if (!data.questions || data.questions.length === 0) {
+            toast('该试卷没有题目，无法开始考试', 'error');
+            return;
+        }
+
+        document.getElementById('exam-selector').style.display = 'none';
+        document.getElementById('exam-paper').style.display = 'block';
+        document.getElementById('exam-result').style.display = 'none';
+        document.getElementById('paper-title').textContent = name;
+        document.getElementById('paper-progress').textContent = `共 ${data.total} 题`;
+
+        const labels = {single_choice:'单选', multi_choice:'多选', true_false:'判断', short_answer:'问答'};
+        let html = '';
+        data.questions.forEach((q, i) => {
+            // 确保 options 是数组
+            const options = Array.isArray(q.options) ? q.options : [];
+            
+            html += `<div class="card mb-3" id="q-${q.id}">
+                <div class="card-body">
+                    <div class="fw-bold mb-2"><span class="text-primary">${i+1}.</span> [${labels[q.qtype] || '未知'}] ${escapeHtml(q.content)}</div>`;
+
+            if (q.qtype === 'single_choice') {
+                options.forEach((opt, oi) => {
+                    const letter = String.fromCharCode(65 + oi);
+                    html += `<div class="exam-option" onclick="selectRadio(this)">
+                        <input type="radio" name="ans-${q.id}" value="${letter}"> <strong>${letter}.</strong> ${escapeHtml(opt)}</div>`;
+                });
+            } else if (q.qtype === 'multi_choice') {
+                options.forEach((opt, oi) => {
+                    const letter = String.fromCharCode(65 + oi);
+                    html += `<div class="exam-option" onclick="toggleCheckbox(this)">
+                        <input type="checkbox" name="ans-${q.id}" value="${letter}"> <strong>${letter}.</strong> ${escapeHtml(opt)}</div>`;
+                });
+            } else if (q.qtype === 'true_false') {
+                html += `<div class="exam-option" onclick="selectRadio(this)">
+                    <input type="radio" name="ans-${q.id}" value="对"> <strong>对</strong> ✅</div>`;
+                html += `<div class="exam-option" onclick="selectRadio(this)">
+                    <input type="radio" name="ans-${q.id}" value="错"> <strong>错</strong> ❌</div>`;
+            } else if (q.qtype === 'short_answer') {
+                html += `<textarea class="form-control" name="ans-${q.id}" rows="3" placeholder="请输入答案..." oninput="autoSaveAnswers()"></textarea>`;
+            } else {
+                html += `<div class="text-muted">未知题型，无法作答</div>`;
+            }
+
+            html += `</div></div>`;
+        });
+        document.getElementById('paper-questions').innerHTML = html;
+        
+        // 恢复之前保存的答案
+        restoreAnswers();
+        
+        // 保存当前进度
+        saveExamProgress();
+        
+        window.scrollTo(0, 0);
+    } catch (error) {
+        console.error('加载试卷失败:', error);
+        toast('加载试卷失败: ' + error.message, 'error');
+    }
+}
+
+// ─── 答题选项交互 ────────────────────────────────────────
+function selectRadio(div) {
+    const radio = div.querySelector('input');
+    radio.checked = true;
+    document.getElementsByName(radio.name).forEach(inp => {
+        const opt = inp.closest('.exam-option');
+        if (opt) opt.classList.remove('chosen');
+    });
+    div.classList.add('chosen');
+    // 自动保存答案
+    autoSaveAnswers();
+}
+
+function toggleCheckbox(div) {
+    const cb = div.querySelector('input');
+    cb.checked = !cb.checked;
+    div.classList.toggle('chosen', cb.checked);
+    // 自动保存答案
+    autoSaveAnswers();
+}
+
+function autoSaveAnswers() {
+    // 自动收集当前所有答案并保存
+    if (!currentExamId) return;
+    
+    const answers = {};
+    currentExamQuestions.forEach(q => {
+        if (q.qtype === 'multi_choice') {
+            const checked = document.querySelectorAll(`input[name="ans-${q.id}"]:checked`);
+            answers[q.id] = Array.from(checked).map(c => c.value).join(',');
+        } else if (q.qtype === 'short_answer') {
+            const ta = document.querySelector(`textarea[name="ans-${q.id}"]`);
+            answers[q.id] = ta ? ta.value : '';
+        } else {
+            const checked = document.querySelector(`input[name="ans-${q.id}"]:checked`);
+            answers[q.id] = checked ? checked.value : '';
+        }
+    });
+    
+    saveUserAnswers(currentExamId, answers);
+}
+
+function restoreAnswers() {
+    // 恢复之前保存的答案
+    if (!currentExamId) return;
+    
+    const savedAnswers = loadUserAnswers(currentExamId);
+    if (!savedAnswers || Object.keys(savedAnswers).length === 0) return;
+    
+    // 恢复每个题目的答案
+    currentExamQuestions.forEach(q => {
+        const answer = savedAnswers[q.id];
+        if (!answer) return;
+        
+        if (q.qtype === 'multi_choice') {
+            // 多选题：恢复多个选项
+            const values = answer.split(',').map(v => v.trim());
+            values.forEach(val => {
+                const input = document.querySelector(`input[name="ans-${q.id}"][value="${val}"]`);
+                if (input) {
+                    input.checked = true;
+                    const div = input.closest('.exam-option');
+                    if (div) div.classList.add('chosen');
+                }
+            });
+        } else if (q.qtype === 'short_answer') {
+            // 简答题：恢复文本
+            const ta = document.querySelector(`textarea[name="ans-${q.id}"]`);
+            if (ta) ta.value = answer;
+        } else {
+            // 单选题和判断题：恢复单个选项
+            const input = document.querySelector(`input[name="ans-${q.id}"][value="${answer}"]`);
+            if (input) {
+                input.checked = true;
+                const div = input.closest('.exam-option');
+                if (div) div.classList.add('chosen');
+            }
+        }
+    });
+}
+
+async function submitExam() {
+    if (!confirm('确定要交卷吗？交卷后无法修改答案。')) return;
+
+    const answers = {};
+    currentExamQuestions.forEach(q => {
+        if (q.qtype === 'multi_choice') {
+            const checked = document.querySelectorAll(`input[name="ans-${q.id}"]:checked`);
+            answers[q.id] = Array.from(checked).map(c => c.value).join(',');
+        } else if (q.qtype === 'short_answer') {
+            const ta = document.querySelector(`textarea[name="ans-${q.id}"]`);
+            answers[q.id] = ta ? ta.value : '';
+        } else {
+            const checked = document.querySelector(`input[name="ans-${q.id}"]:checked`);
+            answers[q.id] = checked ? checked.value : '';
+        }
+    });
+
+    const data = await api(`/api/exams/${currentExamId}/submit`, {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({answers})
+    });
+
+    // 清除保存的进度和答案
+    clearExamProgress();
+    clearUserAnswers(currentExamId);
+
+    // 显示结果
+    document.getElementById('exam-paper').style.display = 'none';
+    const resultDiv = document.getElementById('exam-result');
+    resultDiv.style.display = 'block';
+
+    const emoji = data.score >= 80 ? '🎉' : data.score >= 60 ? '👍' : '💪';
+    let html = `<div class="text-center mb-4">
+        <div style="font-size:4rem;">${emoji}</div>
+        <h2 class="fw-bold">${data.score} 分</h2>
+        <p class="text-muted">正确 ${data.correct} / ${data.total} 题</p>
+        <div class="progress mb-3" style="height:12px;max-width:300px;margin:0 auto;">
+            <div class="progress-bar ${data.score>=60?'bg-success':'bg-danger'}" style="width:${data.score}%"></div>
+        </div>
+        <button class="btn btn-outline-primary me-2" onclick="loadExamList();document.getElementById('exam-result').style.display='none';document.getElementById('exam-selector').style.display='block';">返回试卷列表</button>
+    </div>`;
+
+    // 详细批改
+    html += '<h5 class="mb-3">📋 答题详情</h5>';
+    data.detail.forEach((d, i) => {
+        const icon = d.is_correct ? '✅' : '❌';
+        html += `<div class="card mb-2 ${d.is_correct?'border-success':'border-danger'}">
+            <div class="card-body py-2">
+                <div class="fw-medium">${icon} ${i+1}. ${escapeHtml(d.content)}</div>
+                <div class="small"><span class="text-muted">你的答案:</span> <span class="${d.is_correct?'text-success':'text-danger'}">${escapeHtml(d.user_answer||'(未作答)')}</span></div>
+                <div class="small"><span class="text-muted">正确答案:</span> <span class="text-success">${escapeHtml(d.correct_answer)}</span></div>
+                ${d.explanation ? `<div class="small text-muted">💡 ${escapeHtml(d.explanation)}</div>` : ''}
+            </div></div>`;
+    });
+    resultDiv.innerHTML = html;
+    window.scrollTo(0, 0);
+    loadStats();
+}
+
+// ─── 成绩记录 ─────────────────────────────────────────────
+async function loadRecords() {
+    const records = await api('/api/records');
+    if (records.length === 0) {
+        document.getElementById('records-table').innerHTML = '<tr><td colspan="6" class="text-center text-muted py-4">暂无考试记录</td></tr>';
+        return;
+    }
+    let html = '';
+    records.forEach(r => {
+        // 计算正确题数
+        const correctCount = r.detail ? r.detail.filter(d => d.is_correct).length : Math.round(r.score / 100 * r.total);
+        const rate = r.total > 0 ? Math.round(correctCount / r.total * 100) : 0;
+        
+        html += `<tr>
+            <td>${escapeHtml(r.exam_name)}</td>
+            <td><span class="fw-bold ${r.score>=60?'text-success':'text-danger'}">${r.score}</span></td>
+            <td>${correctCount} / ${r.total}</td>
+            <td>${rate}%</td>
+            <td class="small text-muted">${r.created_at}</td>
+            <td><button class="btn btn-sm btn-outline-primary" onclick='viewRecordDetail(${JSON.stringify(r).replace(/'/g, "&apos;")})'>
+                <i class="bi bi-eye"></i> 查看详情
+            </button></td>
+        </tr>`;
+    });
+    document.getElementById('records-table').innerHTML = html;
+}
+
+function viewRecordDetail(record) {
+    const detail = record.detail || [];
+    if (!detail || detail.length === 0) {
+        toast('没有详细的答题记录', 'warning');
+        return;
+    }
+    
+    let html = '';
+    
+    // 总体统计
+    const correctCount = detail.filter(d => d.is_correct).length;
+    const total = detail.length;
+    const score = record.score || 0;
+    
+    html += `<div class="alert alert-info mb-3">
+        <div class="row text-center">
+            <div class="col">
+                <div class="h4 mb-0 fw-bold ${score>=60?'text-success':'text-danger'}">${score}分</div>
+                <div class="small text-muted">得分</div>
+            </div>
+            <div class="col">
+                <div class="h4 mb-0 fw-bold text-primary">${correctCount}/${total}</div>
+                <div class="small text-muted">正确/总数</div>
+            </div>
+            <div class="col">
+                <div class="h4 mb-0 fw-bold text-info">${Math.round(correctCount/total*100)}%</div>
+                <div class="small text-muted">正确率</div>
+            </div>
+        </div>
+    </div>`;
+    
+    // 详细答题情况
+    html += '<div class="list-group">';
+    detail.forEach((d, i) => {
+        const icon = d.is_correct ? '✅' : '❌';
+        const borderClass = d.is_correct ? 'border-success' : 'border-danger';
+        const bgClass = d.is_correct ? 'bg-light' : 'bg-light';
+        
+        html += `<div class="list-group-item ${bgClass} border-start-4 ${borderClass} mb-2">
+            <div class="d-flex justify-content-between align-items-start mb-2">
+                <div class="fw-bold">
+                    <span class="me-2">${icon}</span>
+                    <span class="text-primary">第${i+1}题</span>
+                    <span class="badge ${d.is_correct ? 'bg-success' : 'bg-danger'} ms-2">
+                        ${d.is_correct ? '正确' : '错误'}
+                    </span>
+                </div>
+                <span class="badge bg-secondary">${getQuestionTypeLabel(d.qtype)}</span>
+            </div>
+            <div class="mb-2">${escapeHtml(d.content)}</div>
+            
+            ${d.options && d.options.length > 0 ? `
+                <div class="small text-muted mb-2">
+                    <strong>选项：</strong>${d.options.map((opt, idx) => `${String.fromCharCode(65+idx)}. ${opt}`).join(' | ')}
+                </div>
+            ` : ''}
+            
+            <div class="row small">
+                <div class="col-md-6">
+                    <span class="text-muted">你的答案：</span>
+                    <span class="${d.is_correct ? 'text-success fw-bold' : 'text-danger fw-bold'}">
+                        ${d.user_answer || '(未作答)'}
+                    </span>
+                </div>
+                <div class="col-md-6">
+                    <span class="text-muted">正确答案：</span>
+                    <span class="text-success fw-bold">${d.correct_answer}</span>
+                </div>
+            </div>
+            
+            ${d.explanation ? `
+                <div class="mt-2 p-2 bg-white rounded border">
+                    <small class="text-muted">💡 <strong>解析：</strong>${escapeHtml(d.explanation)}</small>
+                </div>
+            ` : ''}
+        </div>`;
+    });
+    html += '</div>';
+    
+    document.getElementById('record-detail-content').innerHTML = html;
+    new bootstrap.Modal(document.getElementById('recordDetailModal')).show();
+}
+
+function getQuestionTypeLabel(qtype) {
+    const labels = {
+        'single_choice': '单选题',
+        'multi_choice': '多选题',
+        'true_false': '判断题',
+        'short_answer': '简答题'
+    };
+    return labels[qtype] || qtype;
+}
+
+// ─── 初始加载 ─────────────────────────────────────────────
+loadStats();
+
+// 检查是否有未完成的考试
+window.addEventListener('load', () => {
+    const progress = loadExamProgress();
+    if (progress && progress.examId) {
+        // 延迟显示提示，确保页面完全加载
+        setTimeout(() => {
+            if (confirm('检测到您有未完成的考试，是否继续？')) {
+                // 获取试卷信息并开始考试
+                api('/api/exams').then(exams => {
+                    const exam = exams.find(e => e.id === progress.examId);
+                    if (exam) {
+                        startExam(progress.examId, exam.name);
+                    } else {
+                        toast('之前的试卷已不存在', 'warning');
+                        clearExamProgress();
+                    }
+                }).catch(err => {
+                    console.error('恢复考试失败:', err);
+                });
+            } else {
+                // 用户选择不继续，清除进度
+                clearExamProgress();
+                if (progress.examId) {
+                    clearUserAnswers(progress.examId);
+                }
+            }
+        }, 500);
+    }
+});
+
+// 在页面关闭或刷新前保存进度
+window.addEventListener('beforeunload', (e) => {
+    if (currentExamId && currentExamQuestions.length > 0) {
+        saveExamProgress();
+        autoSaveAnswers();
+        // 如果正在考试中，显示确认提示
+        e.preventDefault();
+        e.returnValue = '';
+    }
+});
+</script>
+</body>
+</html>
